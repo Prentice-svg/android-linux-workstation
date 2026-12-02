@@ -1,0 +1,95 @@
+#!/system/bin/sh
+DS="/data/local/Droidspaces/bin/droidspaces"
+BB="/data/adb/magisk/busybox"
+
+get_container() {
+  name="$1"
+  if "$DS" show 2>/dev/null | grep -qw "$name"; then
+    echo "running"
+  else
+    echo "stopped"
+  fi
+}
+
+check_port() {
+  port="$1"
+  if "$BB" nc -z -w 1 127.0.0.1 "$port" >/dev/null 2>&1; then
+    echo "up"
+  else
+    echo "down"
+  fi
+}
+
+get_fps() {
+  mode="$(dumpsys display 2>/dev/null | grep -m1 'mActiveModeId=' | sed 's/.*mActiveModeId=//' | tr -d ' \r\n')"
+  if [ "$mode" = "2" ]; then
+    echo "60"
+  else
+    echo "120"
+  fi
+}
+
+case "$1" in
+  fps-60)
+    settings put system user_refresh_rate 60 >/dev/null 2>&1
+    settings put system peak_refresh_rate 60 >/dev/null 2>&1
+    settings put system min_refresh_rate 60 >/dev/null 2>&1
+    service call SurfaceFlinger 1035 i32 1 >/dev/null 2>&1
+    echo "OK: 屏幕刷新率已切换为 60Hz (省电)"
+    ;;
+  fps-120)
+    settings put system user_refresh_rate 120 >/dev/null 2>&1
+    settings put system peak_refresh_rate 120 >/dev/null 2>&1
+    settings put system min_refresh_rate 120 >/dev/null 2>&1
+    service call SurfaceFlinger 1035 i32 0 >/dev/null 2>&1
+    echo "OK: 屏幕刷新率已切换为 120Hz (高刷)"
+    ;;
+  ubuntu-start)
+    "$DS" --name=ubuntu-server start >/dev/null 2>&1 &
+    echo "OK: 正在启动 ubuntu-server"
+    ;;
+  ubuntu-stop)
+    "$DS" --name=ubuntu-server stop >/dev/null 2>&1 &
+    echo "OK: 正在停止 ubuntu-server"
+    ;;
+  ubuntu-restart)
+    ("$DS" --name=ubuntu-server stop >/dev/null 2>&1; sleep 1; "$DS" --name=ubuntu-server start >/dev/null 2>&1) &
+    echo "OK: 正在重启 ubuntu-server"
+    ;;
+  kde-start)
+    "$DS" --name=kde-anland start >/dev/null 2>&1 &
+    echo "OK: 正在启动 kde-anland"
+    ;;
+  kde-stop)
+    "$DS" --name=kde-anland stop >/dev/null 2>&1 &
+    echo "OK: 正在停止 kde-anland"
+    ;;
+  sunpanel-restart)
+    "$DS" --name=ubuntu-server run -- systemctl restart sun-panel >/dev/null 2>&1 &
+    echo "OK: 正在重启 Sun-Panel"
+    ;;
+  drop-caches)
+    sync
+    echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+    echo "OK: 已释放系统页面缓存"
+    ;;
+  status)
+    ubu="$(get_container ubuntu-server)"
+    kde="$(get_container kde-anland)"
+    sp="$(check_port 3002)"
+    pl="$(check_port 80)"
+    ip="$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | head -n1)"
+    [ -z "$ip" ] && ip="offline"
+    mem_total="$(awk '/^MemTotal:/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null)"
+    mem_avail="$(awk '/^MemAvailable:/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null)"
+    [ -z "$mem_total" ] && mem_total=0
+    [ -z "$mem_avail" ] && mem_avail=0
+    fps="$(get_fps)"
+    printf '{"ubuntu":"%s","kde":"%s","sunpanel":"%s","physlab":"%s","ip":"%s","fps":"%s","mem_total_mb":%d,"mem_avail_mb":%d}\n' \
+      "$ubu" "$kde" "$sp" "$pl" "$ip" "$fps" "$mem_total" "$mem_avail"
+    ;;
+  *)
+    echo "Usage: nabu-ctrl {ubuntu-start|ubuntu-stop|ubuntu-restart|kde-start|kde-stop|sunpanel-restart|drop-caches|status}"
+    exit 1
+    ;;
+esac

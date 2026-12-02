@@ -1,0 +1,6 @@
+id=nabu_pad_control
+name=Xiaomi Pad 5 DroidSpaces Control Panel
+version=v1.0
+versionCode=1
+author=Prentice
+description=Local touch control center (127.0.0.1:18080) for Xiaomi Pad 5 DroidSpaces containers, Sun-Panel, PhysLab-Nexus, and Anland KDE shortcuts.

@@ -1,0 +1,23 @@
+# Large binary backups, rootfs archives, and kernel build outputs
+backups/
+downloads/
+**/kernel/out/Image*
+**/kernel/out/boot*
+*.img
+*.img.gz
+*.tar.xz
+*.tar.gz
+*.zip
+*.bin
+
+# Android build artifacts & local signing keys
+**/build/
+*.keystore
+*.jks
+*.idsig
+
+# Temporary screenshots & OS junk
+screen-*.png
+.DS_Store
+__pycache__/
+*.pyc

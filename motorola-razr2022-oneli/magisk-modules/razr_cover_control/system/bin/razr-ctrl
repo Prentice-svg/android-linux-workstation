@@ -1,0 +1,161 @@
+#!/system/bin/sh
+DS="/data/local/Droidspaces/bin/droidspaces"
+MOD="/data/adb/modules/razr_cover_control"
+PREF="$MOD/pref.conf"
+
+save_pref() {
+  key="$1"
+  val="$2"
+  touch "$PREF" 2>/dev/null || return 0
+  if grep -q "^${key}=" "$PREF" 2>/dev/null; then
+    sed -i "s/^${key}=.*/${key}=${val}/" "$PREF"
+  else
+    echo "${key}=${val}" >> "$PREF"
+  fi
+}
+
+get_state() {
+  cmd device_state print-state 2>/dev/null | tr -d '\r\n'
+}
+
+get_outer_dpi() {
+  dumpsys display 2>/dev/null | awk '
+    /mOverrideDisplayInfo=DisplayInfo\{"HDMI 屏幕"/ {
+      if (match($0, /density [0-9]+/)) {
+        print substr($0, RSTART+8, RLENGTH-8); exit
+      }
+    }
+  '
+}
+
+get_outer_rot() {
+  wm user-rotation -d 1 2>/dev/null | tr -d '\r\n'
+}
+
+get_inner_touch() {
+  if [ -e /sys/bus/platform/drivers/goodix_ts/goodix_ts.0 ]; then
+    echo "enabled"
+  else
+    echo "disabled"
+  fi
+}
+
+get_container() {
+  name="$1"
+  if "$DS" show 2>/dev/null | grep -qw "$name"; then
+    echo "running"
+  else
+    echo "stopped"
+  fi
+}
+
+case "$1" in
+  outer)
+    cmd device_state state 0 >/dev/null 2>&1
+    dpi="280"
+    [ -f "$PREF" ] && p_dpi="$(grep '^dpi=' "$PREF" | cut -d= -f2)" && [ -n "$p_dpi" ] && dpi="$p_dpi"
+    if [ "$dpi" = "reset" ]; then
+      wm density reset -d 1 >/dev/null 2>&1
+    else
+      wm density "$dpi" -d 1 >/dev/null 2>&1
+    fi
+    echo "OK: locked to outer screen (state=0, dpi=$dpi)"
+    ;;
+  inner)
+    cmd device_state state 5 >/dev/null 2>&1
+    echo "OK: switched to inner screen (state=5, for scrcpy/cast)"
+    ;;
+  auto)
+    cmd device_state state reset >/dev/null 2>&1
+    echo "OK: restored automatic hinge sensor"
+    ;;
+  dpi)
+    val="${2:-280}"
+    if [ "$val" = "reset" ]; then
+      wm density reset -d 1 >/dev/null 2>&1
+    else
+      wm density "$val" -d 1 >/dev/null 2>&1
+    fi
+    save_pref dpi "$val"
+    echo "OK: outer screen dpi=$val (saved)"
+    ;;
+  rotate)
+    mode="${2:-land}"
+    case "$mode" in
+      land)
+        wm fixed-to-user-rotation -d 1 enabled >/dev/null 2>&1
+        wm user-rotation -d 1 lock 0 >/dev/null 2>&1
+        save_pref rot land
+        echo "OK: outer screen locked to landscape (0, saved)"
+        ;;
+      port)
+        wm fixed-to-user-rotation -d 1 enabled >/dev/null 2>&1
+        wm user-rotation -d 1 lock 1 >/dev/null 2>&1
+        save_pref rot port
+        echo "OK: outer screen locked to portrait (90, saved)"
+        ;;
+      port270)
+        wm fixed-to-user-rotation -d 1 enabled >/dev/null 2>&1
+        wm user-rotation -d 1 lock 3 >/dev/null 2>&1
+        save_pref rot port270
+        echo "OK: outer screen locked to portrait (270, saved)"
+        ;;
+      auto)
+        wm fixed-to-user-rotation -d 1 default >/dev/null 2>&1
+        wm user-rotation -d 1 free >/dev/null 2>&1
+        save_pref rot auto
+        echo "OK: outer screen set to auto-rotate (saved)"
+        ;;
+      *)
+        echo "Usage: razr-ctrl rotate {land|port|port270|auto}"
+        exit 1
+        ;;
+    esac
+    ;;
+  touch-off)
+    if [ -e /sys/bus/platform/drivers/goodix_ts/goodix_ts.0 ]; then
+      echo goodix_ts.0 > /sys/bus/platform/drivers/goodix_ts/unbind
+    fi
+    echo "OK: inner touch disabled"
+    ;;
+  touch-on)
+    if [ ! -e /sys/bus/platform/drivers/goodix_ts/goodix_ts.0 ]; then
+      echo goodix_ts.0 > /sys/bus/platform/drivers/goodix_ts/bind 2>/dev/null || true
+    fi
+    echo "OK: inner touch bind attempted"
+    ;;
+  kde-start)
+    "$DS" --name=kde-anland start >/dev/null 2>&1 &
+    echo "OK: starting kde-anland"
+    ;;
+  kde-stop)
+    "$DS" --name=kde-anland stop >/dev/null 2>&1 &
+    echo "OK: stopping kde-anland"
+    ;;
+  ubuntu-start)
+    "$DS" --name=ubuntu start >/dev/null 2>&1 &
+    echo "OK: starting ubuntu"
+    ;;
+  ubuntu-stop)
+    "$DS" --name=ubuntu stop >/dev/null 2>&1 &
+    echo "OK: stopping ubuntu"
+    ;;
+  status)
+    st="$(get_state)"
+    dpi="$(get_outer_dpi)"
+    [ -z "$dpi" ] && dpi="360"
+    rot="$(get_outer_rot)"
+    [ -z "$rot" ] && rot="lock 0"
+    it="$(get_inner_touch)"
+    kde="$(get_container kde-anland)"
+    ubu="$(get_container ubuntu)"
+    ip="$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | head -n1)"
+    [ -z "$ip" ] && ip="offline"
+    printf '{"state":"%s","outer_dpi":"%s","outer_rot":"%s","inner_touch":"%s","kde":"%s","ubuntu":"%s","ip":"%s"}\n' \
+      "$st" "$dpi" "$rot" "$it" "$kde" "$ubu" "$ip"
+    ;;
+  *)
+    echo "Usage: razr-ctrl {outer|inner|auto|dpi <240|280|320|360|reset>|rotate <land|port|port270|auto>|touch-off|touch-on|kde-start|kde-stop|ubuntu-start|ubuntu-stop|status}"
+    exit 1
+    ;;
+esac

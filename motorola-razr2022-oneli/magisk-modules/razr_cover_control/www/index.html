@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Razr 控制台</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 10px; background: #0f1117; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .title { font-size: 16px; font-weight: 700; color: #38bdf8; }
+  .ip { font-size: 12px; color: #94a3b8; }
+  .bar { background: #1e293b; border-radius: 10px; padding: 8px 10px; font-size: 12px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { background: #334155; padding: 3px 8px; border-radius: 99px; }
+  .pill.on { background: #065f46; color: #6ee7b7; }
+  .sec { font-size: 12px; color: #94a3b8; margin: 8px 0 6px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  button {
+    border: 0; border-radius: 12px; padding: 12px 6px; font-size: 13px; font-weight: 600;
+    color: #fff; background: #1e293b; cursor: pointer;
+  }
+  button:active { transform: scale(0.96); opacity: 0.85; }
+  .b-blue { background: #0284c7; }
+  .b-green { background: #059669; }
+  .b-amber { background: #d97706; }
+  .b-red { background: #dc2626; }
+  #toast { position: fixed; left: 10px; right: 10px; bottom: 10px; background: #0ea5e9; color: #082f49;
+    padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; display: none; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="title">Razr 外屏控制台</div>
+    <div class="ip" id="ip">...</div>
+  </div>
+  <div class="bar">
+    <span class="pill" id="st-screen">屏幕: ...</span>
+    <span class="pill" id="st-rot">方向: ...</span>
+    <span class="pill" id="st-dpi">DPI: ...</span>
+    <span class="pill" id="st-touch">内触: ...</span>
+    <span class="pill" id="st-kde">KDE: ...</span>
+    <span class="pill" id="st-ubu">Ubuntu: ...</span>
+  </div>
+
+  <div class="sec">快捷入口（直连本机服务，换 Wi-Fi 也能用）</div>
+  <div class="grid2">
+    <button class="b-blue" onclick="openApp('http://127.0.0.1:3002/')">Sun-Panel 导航</button>
+    <button class="b-green" onclick="openApp('http://127.0.0.1/')">PhysLab-Nexus</button>
+  </div>
+
+  <div class="sec">屏幕模式（展开也可锁定外屏）</div>
+  <div class="grid">
+    <button class="b-green" onclick="act('outer')">锁定外屏</button>
+    <button class="b-blue" onclick="act('inner')">投屏内屏</button>
+    <button onclick="act('auto')">恢复自动</button>
+  </div>
+
+  <div class="sec">外屏默认方向（自动记忆，强制应用生效）</div>
+  <div class="grid4">
+    <button class="b-blue" onclick="act('rotate','land')">横屏</button>
+    <button class="b-green" onclick="act('rotate','port')">竖屏 90°</button>
+    <button class="b-amber" onclick="act('rotate','port270')">竖屏 270°</button>
+    <button onclick="act('rotate','auto')">自动旋转</button>
+  </div>
+
+  <div class="sec">外屏显示比例（仅改外屏，不影响显示器）</div>
+  <div class="grid">
+    <button class="b-blue" onclick="act('dpi','240')">超大视野 240</button>
+    <button class="b-green" onclick="act('dpi','280')">推荐清晰 280</button>
+    <button onclick="act('dpi','360')">原厂 360</button>
+  </div>
+
+  <div class="sec">Linux 容器管理</div>
+  <div class="grid2">
+    <button class="b-green" onclick="act('kde-start')">启动 KDE (Anland)</button>
+    <button class="b-red" onclick="act('kde-stop')">停止 KDE</button>
+    <button class="b-amber" onclick="act('ubuntu-start')">启动 Ubuntu (Docker)</button>
+    <button class="b-red" onclick="act('ubuntu-stop')">停止 Ubuntu</button>
+  </div>
+
+  <div class="sec">内屏触摸防误触</div>
+  <div class="grid2">
+    <button class="b-green" onclick="act('touch-off')">禁用内屏触摸</button>
+    <button onclick="refresh()">刷新状态</button>
+  </div>
+
+  <div id="toast"></div>
+<script>
+function openApp(url) {
+  showToast('正在打开...');
+  window.location.href = url;
+}
+function showToast(t) {
+  const el = document.getElementById('toast');
+  el.textContent = t; el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 2200);
+}
+function fmtRot(r) {
+  if (!r) return '?';
+  if (r.includes('lock 0')) return '横屏';
+  if (r.includes('lock 1')) return '竖屏90°';
+  if (r.includes('lock 3')) return '竖屏270°';
+  if (r.includes('free')) return '自动';
+  return r;
+}
+function render(s) {
+  if (!s) return;
+  document.getElementById('ip').textContent = s.ip || '';
+  const sc = s.state === '0' ? '锁定外屏' : (s.state === '5' ? '投屏内屏' : '状态 ' + s.state);
+  document.getElementById('st-screen').textContent = '屏幕: ' + sc;
+  document.getElementById('st-rot').textContent = '方向: ' + fmtRot(s.outer_rot);
+  document.getElementById('st-dpi').textContent = 'DPI: ' + s.outer_dpi;
+  document.getElementById('st-touch').textContent = '内触: ' + (s.inner_touch === 'disabled' ? '已禁用' : '开启');
+  const kde = document.getElementById('st-kde');
+  kde.textContent = 'KDE: ' + s.kde; kde.className = 'pill' + (s.kde === 'running' ? ' on' : '');
+  const ubu = document.getElementById('st-ubu');
+  ubu.textContent = 'Ubuntu: ' + s.ubuntu; ubu.className = 'pill' + (s.ubuntu === 'running' ? ' on' : '');
+}
+async function refresh() {
+  try {
+    const r = await fetch('/cgi-bin/api.sh?cmd=status');
+    const j = await r.json();
+    render(j.status);
+  } catch (e) { showToast('读取状态失败'); }
+}
+async function act(cmd, arg) {
+  showToast('执行中...');
+  try {
+    const url = '/cgi-bin/api.sh?cmd=' + encodeURIComponent(cmd) + (arg ? '&arg=' + encodeURIComponent(arg) : '');
+    const r = await fetch(url);
+    const j = await r.json();
+    showToast(j.msg || '完成');
+    render(j.status);
+    setTimeout(refresh, 2000);
+  } catch (e) { showToast('操作失败'); }
+}
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+id=razr_cover_control
+name=Razr 2022 Cover Screen & Linux Control Center
+version=v1.0
+versionCode=1
+author=Prentice
+description=Locks display to outer cover screen even when unfolded, optimizes outer screen DPI, provides razr-ctrl CLI and a local touch control panel at http://127.0.0.1:18080.

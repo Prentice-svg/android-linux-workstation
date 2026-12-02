@@ -1,0 +1,6 @@
+id=disable_inner_touch_oneli
+name=Disable Inner Touch (razr 2022 goodix_ts)
+version=v1.0
+versionCode=1
+author=Prentice
+description=Unbinds damaged inner screen goodix_ts.0 touch driver on boot while keeping outer screen cyttsp5_mt and fingerprint intact.
